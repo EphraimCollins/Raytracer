@@ -216,8 +216,8 @@ vector<Triangle> object_parser(const string& file_name)
 
             //grabs only the vertex info from the 3 faceIdx/vertic values.
             Triangle temp_tri = Triangle{Vector3{vertex_vec.at(faceIdx[0])},
-                                            Vector3{vertex_vec.at(faceIdx[3])}, 
-                                             Vector3{vertex_vec.at(faceIdx[6])}};
+                                        Vector3{vertex_vec.at(faceIdx[3])}, 
+                                        Vector3{vertex_vec.at(faceIdx[6])}};
                                              
             triangle_vec.push_back(temp_tri);
 
