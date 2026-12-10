@@ -17,10 +17,10 @@
 using namespace std;
 
 /// Width of the final image
-const int w = 640;
+const int w = 640 * 4;
 
 /// Height of the final image
-const int h = 640;
+const int h = 640 * 4;
 
 /// The 1d array for storing the pixel we have generated
 //set every area as default to background color to move singular computation 
@@ -122,24 +122,16 @@ float trace_ray_distance(const Vector3 &origin, const Vector3 &direction)
     {
       //in the triangle
       closest_t = t;
-      //rt = t;
     }
   }
   //without this if the void return thingy works. 
   return closest_t;
 }
 
-//moves hit check code for easier re-use to make a iterative tracer for the bounces.
-// bool tri_hit(Triangle triangle){
-//   bool hit_bool = false;
-
-//   return hit_bool;
-// }
-
 //bounces had b = 2000, but program would not even run.
 #pragma omp declare simd
 //Vector3 trace_ray(Vector3 origin, Vector3 direction, int bounces = 1)
-void trace_ray (const Vector3 &origin, const Vector3 &direction, Vector3 &rt_color, int max_bounces = 5) 
+void trace_ray (const Vector3 &origin, const Vector3 &direction, Vector3 &rt_color, int max_bounces = 2) 
 {
   //Vector3 color = Vector3{background_color.x, background_color.y, background_color.z};
   rt_color = Vector3{background_color.x, background_color.y, background_color.z};
@@ -202,6 +194,7 @@ void trace_ray (const Vector3 &origin, const Vector3 &direction, Vector3 &rt_col
       // I'm in the triangle
       closest_t = t;
 
+      //this would be where the material would be called lol.
       Vector3 base_color = Vector3{255, 255, 255};
 
       //do we need the extra checking from .normalize() or could we just directly divide?
@@ -294,14 +287,30 @@ vector<std::string> fast_to_str(vector<float> vals, int decimals)
   return str_array;
 }
 
+//bulk trace-ray function for ease of re-use. 
+//mode == 0, means send 1 test ray and populate the buffer like normal (initial low pass)
+//if mode is 4, send 4 sub-pixels. 
+//pass in cam_origin, color memory space and the ray(direction).
+// void buffer_fill(int mode){
+//   if(mode == 0){
+//     //send one pixel at the center of the pixel. 
+//     //load 3 pixels/6 unsigned chars at a time.
+//     //usigned char r_test = abs(abs(r1 - r2) - abs(r1 - r3))
+//     //usigned char g_test = abs(abs(g1 - g2) - abs(g1 - g3))
+//     //usigned char b_test = abs(abs(b1 - b2) - abs(b1 - b3))
+//     //(if r_test or g_test or b_test is different beyond a certaint amount)
+//     //trace 
+//     //if((r1 == r2 && r1 == r3) && (g1 == g2 && g1 == g3) && (b1 == b2 && b1 == b3))
+//   } else if (mode == 4) {
+//     //paste normal code here.
+//   }
+// }
+
 //intial multi-threading?
-//1-> split work inside main into a # of threads?
-////split input into n sub-tiles??? 680 x 680 -> 10 68 x 68 tiles
-////would have to convert from inter-tile index to intra-tile main index for pixel assignment.
+//1-> split work inside main into a # of threads.
 //amd simd??? would need to re-write how vector3 functions work?
 //would need to re-write with structure of arrays (arrays of x, y, z)
-//each thread n could get a nth of the total work, would to break up array/work. 
-
+//each thread n could get a nth of the total work, would to break up array/work.
 int main()
 {
   //sub-folder name.
@@ -312,11 +321,17 @@ int main()
     filesystem::create_directories(subf);
   }
 
-
   start_time = omp_get_wtime();
   //cout << "start of main!" << endl;
 
+  //normal set to one, increase z for larger objects.
   Vector3 cam_origin = Vector3{0, 0, 10};
+
+  //janky but kinda works i guess???
+  // cam_origin = {cam_origin.x*cos(45)+cam_origin.z*tan(45), 
+  //              cam_origin.y,
+  //             -cam_origin.x*sin(45)+cam_origin.z*cos(45)};
+
   //Vector3 camera_look_at = Vector3{0, 0, 0};
   //Vector3 camera_up = Vector3{0, 1, 0};
 
@@ -346,50 +361,73 @@ int main()
 
       //cout << "this is before ray is computed" << endl;
 
-      //super-sampling value.
-      int super_n = 2;
+      //offset values.
+      //randomize offset values to get rid off noise patterns???
+      float offset_25 = .0000025; //.0000025;
+      float offset_75 = .0000075; //.0000075;
 
       //How raytrace?
       Vector3 target = Vector3{x/(float)w*2-1, -(y/(float)h*2-1), 0};
-      //Vector3 temp = (target - cam_origin);
-      //Vector3 ray = temp.normalize();
-      //// Vector3 temp0 = (target - cam_origin) += 0.00001;
-      //// Vector3 temp1 = (target - cam_origin) -= 0.00001;
       Vector3 temp0 = (target - cam_origin);
-      Vector3 temp1 = (target - cam_origin);
+
+      //normalization before or after adding the sub-pixel factor?
       Vector3 ray0 = temp0.normalize();
-      Vector3 ray1 = temp1.normalize();
-
-      //for loop n times, n=samples per pixel, divide by n for col_avg.
-      //x_floor..s1..s2..x_ceiling.
-      //Vector3 adjusted = {target.x - 0.00002, target.y + 0.00002, 0};
-      //Vector3 color0, color1 = {0, 0, 0};
-      //for(int i = 0; i < super_n; ++i)
-      //{
-      //
-      //trace_ray(cam_origin, ray0 += {0.00001, ,0}, color)
-      //only call second trace_ray if color is not the background color (stops super-sampling of pure white background)
-      //trace_ray(cam_origin, ray1 -= {x+1-0.00001, ,0}, color)
-      //
-      //}
-
-      //cout << "this is before ray is traced to figure out color." << endl;
+      Vector3 ray1 = temp0.normalize();
+      Vector3 ray2 = temp0.normalize();
+      Vector3 ray3 = temp0.normalize();
+      //Vector3 ray4 = temp0.normalize();
 
       //color for pixel. 
-      Vector3 color0, color1 = {0, 0, 0}; 
-      trace_ray(cam_origin, ray0, color0); 
-      trace_ray(cam_origin, ray1, color1);
+      Vector3 color0_test = {0, 0, 0};
+      Vector3 color1 = {0, 0, 0};
+      Vector3 color2 = {0, 0, 0};
+      Vector3 color3 = {0, 0, 0};
+      //Vector3 color4 = {0, 0, 0};
 
-      //average the values? or pick the highest value???
-      Vector3 color_avg = (color0 + color1);
-      //Vector3 col_avg_div = color_avg /= 2; <- if I go with the /= operator.
-      Vector3 col_avg_div = {color_avg.x/2, color_avg.y/2, color_avg.z/2};
+      //test ray-trace, should hit the center of the pixel instead of the top-left corner. 
+      ray0.x + 0.000025;
+      ray0.y + 0.000025;
+      trace_ray(cam_origin, ray0, color0_test);
+
+      //naive implemntation where every pixel gets 4 rays.
+      //i'm assuming id the whole images gets duped/fuzzy when then sub-pixel size is not small 
+      //enough, so instead of a single pixel being blend, the whole macro-structure is jiggled.
+
+      if(color0_test == background_color) {
+        //if the color found is background skip the subpixel stuff.
+        //should set color white, will be black if the rgb val is not set (remains 0 and is black).
+        r = color0_test.x;
+        g = color0_test.y;
+        b = color0_test.z;
+      } else {
+        ray1.x += offset_75;
+        ray1.y += offset_25;
+        ray2.x += offset_25;
+        ray2.y += offset_75;
+        ray3.x += offset_75;
+        ray3.y += offset_75;
+        //ray4.x += offset_75;
+        //ray4.y += offset_75;
+
+        //temp for the camera testing from the raytracer in one weekend.
+        trace_ray(cam_origin, ray1, color1);
+        trace_ray(cam_origin, ray2, color2);
+        trace_ray(cam_origin, ray3, color3);
+        //trace_ray(cam_origin, ray4, color4);
+
+        //average sub-pixel colors for the overall pixel.
+        //average or pick the highest pixel value returned???
+        Vector3 color_avg = color1 + color2 + color3 + color0_test; //color4;
+        color_avg /= 4.0;
+
+        r = color_avg.x;
+        g = color_avg.y;
+        b = color_avg.z;
+      }
 
       //cout << "this is after ray has been traced." << endl;
 
-      r = col_avg_div.x; //color.x;
-      g = col_avg_div.y; //color.y;
-      b = col_avg_div.z; //color.z;
+      //intel de-noising bit goes here. 
 
       //Assign the r, g, and b values to the pixel at index.
       pixels[index] = r;
