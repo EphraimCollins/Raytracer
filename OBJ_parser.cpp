@@ -236,9 +236,42 @@ vector<Triangle> object_parser(const string& file_name)
             continue;
         }
     } 
-
     //cout << "## does this get reached? ##" << endl;
+    //return normal struct. 
     return triangle_vec;
+}
 
-    //return 
+vector<float> object_paser_matrix(const string& file_name) 
+{
+    //run through struct and create a array. 
+    //every 9 values is the triangle, how are rows/cols arranged.
+    vector<float> matrix_tri_vec = {};
+
+    //contains traingle data to translate.
+    vector<Triangle> temp = object_parser(file_name);
+
+    //loop that grabs a triangle at a time and translates it to normal float values.
+    for(int i = 0; i < temp.size() - 1; i++) 
+    {
+        //is opengl row or colunm major?
+        Triangle temp_tri = temp.at(i);
+        matrix_tri_vec[0 + i] = temp_tri.one.x;//0
+        matrix_tri_vec[1 + i] = temp_tri.one.y;//1
+        matrix_tri_vec[2 + i] = temp_tri.one.z;//2
+        //zero3
+        matrix_tri_vec[4 + i] = temp_tri.two.x;//0
+        matrix_tri_vec[5 + i] = temp_tri.two.y;//1
+        matrix_tri_vec[6 + i] = temp_tri.two.z;//2
+        //zero7
+        matrix_tri_vec[8 + i] = temp_tri.three.x;//0
+        matrix_tri_vec[9 + i] = temp_tri.three.y;//1
+        matrix_tri_vec[10 + i] = temp_tri.three.z;//2
+        //zero11
+        //??12
+        //??13
+        //??14
+        //??15
+    }
+
+    return matrix_tri_vec;
 }
