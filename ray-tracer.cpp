@@ -66,7 +66,35 @@ vector<Triangle> triangles = object_parser("OBJ\\" + shapeName + ".obj");
 //z = [A.z B.z ... N.z]
 //are memory accesses slower or faster then struct member accessing???
 
-//what to do with the texture (u, v) mapping??? 
+//what to do with the texture (u, v) mapping??? (BVH)
+
+//create BVH class: 8 points(four corners), and 2 children nodes (binary tree)
+//keep as tree with pointers to children or turn to nomral array/vector???
+  //faster to traverse pointers or a vector/array??
+  //
+
+//openmp or simd???
+//for loop for(const Triangle &triangle: triangles) //for each triangle (assuming 1 object).
+//for each triangle, has 3 points (9 floats), calculate 3 midpoints.
+  //6 total values per triangle (simd?).
+  //calculate centroid as primitive/simplification of shape.
+    //(x1+x2+x3)/3, (y1+y2+y3)/3, (z1+z2+z3)/3, full formula in case of malformed triangles.
+//int max_x, min_x, max_y, min_y, max_z, min_z;
+//max_x, min_x, max_y, min_y, max_z, min_z = 0;
+//int max_x = (fabs(new_max - max_x) > 0.000001) ? new_max: *do nothing*; 
+//int min_x = (new_min <= min_x) ? new: ;
+//..repeat 4 more times lmao.
+//another function. or put it above with ternary operator?
+//for loop that finds absolute x/-x, y/-y, z/-z. the naive bound that doesn't take into account 
+//extreme spikyness/outliers (for the single object).
+
+//another function, takes in vector of triangle centroids, refernece to parent empty bounding box.
+  //tuple of triangle struct, centroid value(3 floats)?
+//based off of parent bvh(aabb), seperate centroids into 2 children nodes/bounding boxes.
+  //base the seperation on which center/centroid of bounding box?? 
+  //recursive part of function or split into 2 functions?
+  
+
 
 //put background color here
 Vector3 background_color = Vector3{255, 255, 255};
@@ -131,7 +159,7 @@ float trace_ray_distance(const Vector3 &origin, const Vector3 &direction)
 //bounces had b = 2000, but program would not even run.
 #pragma omp declare simd
 //Vector3 trace_ray(Vector3 origin, Vector3 direction, int bounces = 1)
-void trace_ray (const Vector3 &origin, const Vector3 &direction, Vector3 &rt_color, int max_bounces = 2) 
+void trace_ray (const Vector3 &__restrict__ origin, const Vector3 &__restrict__ direction, Vector3 &__restrict__ rt_color, int max_bounces = 2) 
 {
   //Vector3 color = Vector3{background_color.x, background_color.y, background_color.z};
   rt_color = Vector3{background_color.x, background_color.y, background_color.z};
@@ -306,6 +334,60 @@ vector<std::string> fast_to_str(vector<float> vals, int decimals)
 //   }
 // }
 
+//angle is angle in degrees, axis is a "x", "y", "z" or "n".
+//rotation around the x/y/z axis or no rotation. 
+void rotate_object(Vector3& origin, double angle, string axis) {
+  Vector3 look_from = origin;
+  Vector3 look_at = Vector3{0, 0, 0}; //test origin nest {0,0,0}
+  Vector3 camera_up = Vector3{0, 1, 0};
+
+  //
+  Vector3 z_v, x_v, y_v;
+  z_v, x_v, y_v = {0, 0, 0};
+
+  //
+  z_v = (look_at - look_from).normalize();
+  y_v = camera_up;
+  x_v = {z_v.x*y_v.x, z_v.y*y_v.y, z_v.z*y_v.z};
+  
+  //
+  float rad = angle * (3.14159265 / 180.0);
+
+  //x, x, x, y, y, y, z, z, z
+  //should rotate around selected axis rad degrees?????
+  vector<float> test = {x_v.x, x_v.y, x_v.z, y_v.x, y_v.y, y_v.z, z_v.x, z_v.y, z_v.z};
+  vector<float> x_rotate = {1, 0, 0, 0, cos(rad), -sin(rad), 0, sin(rad), cos(rad)};
+  vector<float> y_rotate = {cos(rad), 0, sin(rad), 0, 1, 0, -sin(rad), 0, cos(rad)};
+  vector<float> z_rotate = {cos(rad), -sin(rad), 0, sin(rad), cos(rad), 0, 0, 0, 1};
+
+  vector<float> rotate = {};
+
+  //sets the rotation vector. 
+  if(axis == "x")
+  {
+    rotate = x_rotate;
+  } else if (axis == "y") {
+    rotate = y_rotate;
+  } else if (axis == "z") {
+    rotate = z_rotate;
+  } else if (axis == "n") {
+    return; //no rotation.
+  }
+  
+  //should rotate the vectors/verticies around chosen axis. 
+  for (Triangle& tri: triangles) {
+    tri.one.x = rotate[0]*tri.one.x + rotate[1]*tri.one.y + rotate[2]*tri.one.z;
+    tri.one.y = rotate[3]*tri.one.x + rotate[4]*tri.one.y + rotate[5]*tri.one.z;
+    tri.one.z = rotate[6]*tri.one.x + rotate[7]*tri.one.y + rotate[8]*tri.one.z;
+    tri.two.x = rotate[0]*tri.two.x + rotate[1]*tri.two.y + rotate[2]*tri.two.z;
+    tri.two.y = rotate[3]*tri.two.x + rotate[4]*tri.two.y + rotate[5]*tri.two.z;
+    tri.two.z = rotate[6]*tri.two.x + rotate[7]*tri.two.y + rotate[8]*tri.two.z;
+    tri.three.x = rotate[0]*tri.three.x + rotate[1]*tri.three.y + rotate[2]*tri.three.z;
+    tri.three.y = rotate[3]*tri.three.x + rotate[4]*tri.three.y + rotate[5]*tri.three.z;
+    tri.three.z = rotate[6]*tri.three.x + rotate[7]*tri.three.y + rotate[8]*tri.three.z;
+  }
+}
+
 //intial multi-threading?
 //1-> split work inside main into a # of threads.
 //amd simd??? would need to re-write how vector3 functions work?
@@ -327,15 +409,10 @@ int main()
   //normal set to one, increase z for larger objects.
   Vector3 cam_origin = Vector3{0, 0, 10};
 
-  //janky but kinda works i guess???
-  // cam_origin = {cam_origin.x*cos(45)+cam_origin.z*tan(45), 
-  //              cam_origin.y,
-  //             -cam_origin.x*sin(45)+cam_origin.z*cos(45)};
-
-  //Vector3 camera_look_at = Vector3{0, 0, 0};
-  //Vector3 camera_up = Vector3{0, 1, 0};
-
-  //std::cout << "this is before looping starts" << endl;
+  //
+  double angle = 35.0;
+  string axis_choice = "x";
+  rotate_object(cam_origin, angle, axis_choice);
 
   //OpenMP enabled, sped up program execution by ~50%.
   #pragma omp parallel for simd collapse(2) 
@@ -450,15 +527,17 @@ int main()
 
   //for conversion function 
   vector<float> in0 = {spd};
-  vector<float> in1 = {cam_origin.x, cam_origin.y, cam_origin.z}; 
+  vector<float> in1 = {cam_origin.x, cam_origin.y, cam_origin.z};
+  vector<float> in2 = {angle}; 
 
   //function calls for conversion.
   vector<string> out0 = fast_to_str(in0, 2);
   vector<string> out1 = fast_to_str(in1, 0);
+  vector<string> out2 = fast_to_str(in2, 0);
 
   //timestamp_preformance(s)_x_y_z_shapeName.png
   filesystem::path name = date + out0.at(0) + "s" + "_" + out1.at(0) + "_" + out1.at(1) + "_" 
-  + out1.at(2) + "_" + shapeName + ".png";
+  + out1.at(2) + "_" + axis_choice + "_" + out2.at(0) + "_" + shapeName + ".png";
   //cout << name << endl;
   filesystem::path fullpath = subf / name;
 
